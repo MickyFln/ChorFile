@@ -9,6 +9,9 @@ declare(strict_types=1);
 
 require __DIR__ . '/src/bootstrap.php';
 
+// Binärdownloads dürfen niemals durch PHP-Warnungen/Notices korrumpiert werden
+ini_set('display_errors', '0');
+
 if (current_user() === null) {
     redirect('index.php');
 }
@@ -57,7 +60,9 @@ function file_path(string $stored): string
     return FILES_DIR . DIRECTORY_SEPARATOR . basename($stored);
 }
 
-set_time_limit(0);
+if (function_exists('set_time_limit')) {
+    @set_time_limit(0);
+}
 
 // --- Einzeldatei -----------------------------------------------------------------
 if (isset($_GET['file_id'])) {

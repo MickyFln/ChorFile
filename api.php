@@ -12,6 +12,10 @@ declare(strict_types=1);
 
 require __DIR__ . '/src/bootstrap.php';
 
+// JSON-Antworten dürfen niemals durch HTML-Fehler/Notices von PHP zerstört werden
+ini_set('display_errors', '0');
+ob_start();
+
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 
@@ -25,6 +29,9 @@ final class ApiError extends RuntimeException
 
 function json_out(array $data, int $status = 200): never
 {
+    while (ob_get_level() > 0) {
+        ob_end_clean();
+    }
     http_response_code($status);
     echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
@@ -167,9 +174,6 @@ function detect_mime(string $path, string $ext): string
     if (function_exists('finfo_open')) {
         $finfo = finfo_open(FILEINFO_MIME_TYPE);
         $mime = $finfo ? finfo_file($finfo, $path) : false;
-        if ($finfo) {
-            finfo_close($finfo);
-        }
         if (is_string($mime) && $mime !== '') {
             return $mime;
         }
