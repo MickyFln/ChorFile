@@ -5,6 +5,7 @@
 --   * users.session_version invalidiert bestehende Sessions (z. B. nach Passwortänderung).
 --   * password_resets.type unterscheidet Reset (60 Min.) und Einladung (7 Tage).
 --   * login_attempts für Rate-Limiting von Login und Reset-Anfragen.
+--   * remember_tokens für „Angemeldet bleiben“ (30 Tage Inaktivität, pro Gerät).
 
 CREATE DATABASE IF NOT EXISTS chor_archiv
   CHARACTER SET utf8mb4
@@ -47,6 +48,21 @@ CREATE TABLE login_attempts (
     attempted_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_attempt_lookup (action, key_hash, attempted_at),
     INDEX idx_attempted_at (attempted_at)
+) ENGINE=InnoDB;
+
+CREATE TABLE remember_tokens (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id INT UNSIGNED NOT NULL,
+    selector CHAR(24) NOT NULL UNIQUE,    -- Öffentlicher Bezeichner (12 Bytes hex)
+    validator_hash CHAR(64) NOT NULL,     -- SHA-256 Hash des 32-Byte-Validators
+    expires_at DATETIME NOT NULL,         -- Gleitend: 30 Tage ab letzter Aktivität
+    last_used_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_remember_user (user_id),
+    INDEX idx_remember_expires (expires_at),
+    CONSTRAINT fk_remember_user
+        FOREIGN KEY (user_id) REFERENCES users(id)
+        ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE songs (

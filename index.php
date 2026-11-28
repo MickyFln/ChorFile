@@ -10,6 +10,7 @@ require __DIR__ . '/src/layout.php';
 
 $error = null;
 $email = '';
+$remember = false;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
@@ -20,7 +21,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect('index.php');
     } elseif ($action === 'login') {
         $email = trim((string) ($_POST['email'] ?? ''));
-        $error = attempt_login($email, (string) ($_POST['password'] ?? ''));
+        $remember = !empty($_POST['remember']);
+        $error = attempt_login($email, (string) ($_POST['password'] ?? ''), $remember);
         if ($error === null) {
             redirect('index.php');
         }
@@ -48,6 +50,11 @@ if ($user === null) {
             <input id="password" name="password" type="password" required autocomplete="current-password" <?= $email !== '' ? 'autofocus' : '' ?>
                    class="w-full rounded-lg px-3 py-2 ring-1 ring-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500">
         </div>
+        <label class="flex items-center gap-2 text-sm text-slate-600 select-none">
+            <input type="checkbox" name="remember" value="1" <?= $remember ? 'checked' : '' ?>
+                   class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+            <span>Angemeldet bleiben <span class="text-slate-400">(30 Tage)</span></span>
+        </label>
         <button type="submit" class="w-full rounded-lg bg-indigo-600 px-4 py-2.5 font-medium text-white hover:bg-indigo-700">Anmelden</button>
     </form>
     <a href="reset.php" class="mt-4 block text-center text-sm text-indigo-600 hover:underline">Passwort vergessen?</a>

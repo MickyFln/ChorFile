@@ -561,6 +561,7 @@ function action_user_update(array $user, array $data): never
     }
     if ($deactivating) {
         db()->prepare('UPDATE password_resets SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL')->execute([$id]);
+        revoke_all_remember_tokens($id);
     }
     json_out(['ok' => true]);
 }
@@ -608,6 +609,7 @@ function action_user_anonymize(array $user, array $data): never
           WHERE id = ?'
     )->execute([$id]);
     $pdo->prepare('DELETE FROM password_resets WHERE user_id = ?')->execute([$id]);
+    revoke_all_remember_tokens($id);
     $pdo->commit();
 
     json_out(['ok' => true]);
