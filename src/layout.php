@@ -19,7 +19,7 @@ function render_head(string $title): void
     <script src="https://cdn.tailwindcss.com"></script>
     <style>[x-cloak]{display:none!important}</style>
 </head>
-<body class="h-full text-slate-800 antialiased">
+<body class="flex min-h-full flex-col text-slate-800 antialiased">
 <?php
 }
 
@@ -71,6 +71,13 @@ function render_app_config(array $user): void
 
 function render_footer(bool $withApp = false): void
 {
+    ?>
+<footer class="mt-auto border-t border-slate-200/80 py-4 text-center text-xs text-slate-400">
+    <div class="mx-auto max-w-5xl px-4">
+        &copy; 2026 by Flurin Noller
+    </div>
+</footer>
+<?php
     if ($withApp) {
         $version = (string) @filemtime(APP_ROOT . '/assets/app.js');
         // app.js vor Alpine laden (beide defer => Reihenfolge bleibt erhalten)
@@ -84,7 +91,7 @@ function render_footer(bool $withApp = false): void
 function render_auth_card_start(string $heading): void
 {
     ?>
-<main class="flex min-h-full items-center justify-center px-4 py-12">
+<main class="flex flex-1 items-center justify-center px-4 py-12">
     <div class="w-full max-w-sm">
         <div class="mb-6 text-center">
             <div class="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-indigo-600 text-white shadow">

@@ -46,3 +46,7 @@ Schlanke, responsive Web-Anwendung zur Verwaltung von Noten-PDFs, Übungs-Audios
 - **Upload-Limits:** Bei `mod_php` greifen die Einstellungen in `.htaccess`, bei PHP-FPM/CGI die `.user.ini`. Das effektive Limit in der App ist automatisch das Minimum aus `MAX_UPLOAD_MB` (`.env`) und den PHP-Serverlimits.
 - **Sicherheit:** Nach dem Deployment kurz prüfen, ob `https://deine-domain/.env` und `https://deine-domain/files/` mit `403 Forbidden` blockiert werden.
 - **Benutzer-Anonymisierung:** Deaktivierte Benutzer können in `users.php` unwiderruflich anonymisiert werden (E-Mail und Name werden geleert). Hochgeladene Dateien und angelegte Lieder bleiben dabei erhalten.
+
+## Lizenz
+
+Dieses Projekt steht unter der [MIT-Lizenz](LICENSE) – © 2026 Flurin Noller.

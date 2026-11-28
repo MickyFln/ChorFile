@@ -2,7 +2,7 @@
     "name": "chor/archiv",
     "description": "Schlanke Dateiverwaltung für Chöre (Noten, Übungs-Audios)",
     "type": "project",
-    "license": "proprietary",
+    "license": "MIT",
     "require": {
         "php": ">=8.2",
         "ext-pdo": "*",
