@@ -309,25 +309,43 @@
     window.Alpine.data('usersApp', () => ({
       ...toastMixin(),
       users: [],
+      query: '',
       loading: true,
       loadError: '',
       creating: false,
       newUser: emptyNewUser(),
       editModal: { open: false, busy: false, id: null, email: '', name: '' },
 
-      init() { this.loadUsers(); },
+      init() {
+        this.loadUsers();
+        document.addEventListener('keydown', (e) => {
+          if (e.key === '/' && !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
+            e.preventDefault();
+            this.$refs.userSearch.focus();
+          }
+        });
+      },
 
       async loadUsers() {
         this.loadError = '';
         try {
           const { users } = await api('users');
-          users.forEach((u) => { u.busy = false; });
+          users.forEach((u) => {
+            u.busy = false;
+            u.haystack = normalize([u.name, u.email, this.statusLabel(u), u.anonymized ? '#' + u.id : ''].join(' '));
+          });
           this.users = users;
         } catch (err) {
           this.loadError = err.message;
         } finally {
           this.loading = false;
         }
+      },
+
+      get filteredUsers() {
+        const terms = normalize(this.query).split(/\s+/).filter(Boolean);
+        if (!terms.length) return this.users;
+        return this.users.filter((u) => terms.every((term) => u.haystack.includes(term)));
       },
 
       statusLabel(u) {

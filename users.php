@@ -55,8 +55,22 @@ $permLabels = [
         </div>
     </form>
 
+    <!-- Benutzersuche -->
+    <div class="mt-6 flex flex-col gap-2 sm:flex-row sm:items-center" x-show="!loading && !loadError && users.length">
+        <div class="relative flex-1">
+            <svg class="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 1 1 5 11a6 6 0 0 1 12 0z"/></svg>
+            <input type="search" x-model="query" x-ref="userSearch" placeholder="Suche nach Name, E-Mail oder Status …" aria-label="Benutzer durchsuchen"
+                   @keydown.escape="query = ''"
+                   class="w-full rounded-xl border-0 bg-white py-2.5 pl-10 pr-4 text-sm shadow-sm ring-1 ring-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        </div>
+        <div class="flex items-center gap-3 text-sm text-slate-500">
+            <span><span x-text="filteredUsers.length"></span> von <span x-text="users.length"></span> Benutzern</span>
+            <button type="button" x-show="query" @click="query = ''" class="text-indigo-600 hover:underline">Zurücksetzen</button>
+        </div>
+    </div>
+
     <!-- Benutzerliste -->
-    <div class="mt-6 overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-slate-200">
+    <div class="mt-3 overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-slate-200">
         <div x-show="loading" class="p-6 text-center text-slate-500">Benutzer werden geladen …</div>
         <div x-show="loadError" class="p-6 text-red-700" x-text="loadError"></div>
         <div class="overflow-x-auto" x-show="!loading && !loadError">
@@ -72,7 +86,7 @@ $permLabels = [
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
-                    <template x-for="u in users" :key="u.id">
+                    <template x-for="u in filteredUsers" :key="u.id">
                         <tr :class="(u.anonymized || !u.is_active) && 'bg-slate-50 text-slate-500'">
                             <td class="px-4 py-3">
                                 <template x-if="!u.anonymized">
@@ -112,6 +126,9 @@ $permLabels = [
                             </td>
                         </tr>
                     </template>
+                    <tr x-show="users.length > 0 && filteredUsers.length === 0">
+                        <td colspan="<?= 3 + count($permLabels) ?>" class="px-4 py-8 text-center text-slate-500">Keine Benutzer gefunden.</td>
+                    </tr>
                 </tbody>
             </table>
         </div>
