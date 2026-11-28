@@ -1,0 +1,4 @@
+.env
+/vendor/
+/files/*
+!/files/.htaccess
