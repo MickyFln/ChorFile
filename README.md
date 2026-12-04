@@ -1,23 +1,47 @@
 # Chor-Archiv
 
-Schlanke, responsive Web-Anwendung zur Verwaltung von Noten-PDFs, Übungs-Audios und weiteren Chor-Dateien (PHP 8.2+ & MySQL/MariaDB, ohne Build-Step).
+Schlanke, responsive Web-Anwendung zur Verwaltung von Noten-PDFs, Übungs-Audios und weiteren Chor-Dateien – umgesetzt mit modernem PHP 8.2+ (inkl. PHP 8.5), MySQL/MariaDB, Tailwind CSS und Alpine.js, komplett ohne Node.js-Build-Step.
 
 ## Features
 
-- **Lieder & Varianten (`song_variants`):** Mehrere Varianten pro Lied (z. B. SATB, SSAA, C-Dur) mit eigenem Arrangeur, Standard-Variante (`★`), Live-Suche über alle Felder, Tag-Filter, Einzel- & ZIP-Downloads (pro Variante oder alle Varianten in Unterordnern).
-- **Benutzer & Rechte:** Einladungs- & Passwort-Reset-Flow per E-Mail, „Angemeldet bleiben“ (30 Tage Inaktivität, pro Gerät), granulare Rechte (`can_manage_files`, `can_add_songs`, `can_manage_users`, `can_manage_settings`), Benutzersuche und DSGVO-Anonymisierung.
-- **Branding & Einstellungen (`/settings`):** Dynamischer Chorname (inkl. E-Mail-Absender), Logo & Favicon (mit automatischem Logo-Fallback) sowie optionaler Teilen-Button (Web Share API).
-- **Mehrsprachigkeit (i18n):** Sprachdateien unter `lang/` (`de`, `en` – erweiterbar ohne Code-Änderung), Fallback-Kette `User → Cookie → Browser → en`, Sprachschalter-Dropdown im Header.
+- **Lieder & Varianten:** Mehrere Varianten pro Lied (z. B. `SATB`, `SSAA`, `C-Dur`) mit eigenem Arrangeur und Standard-Variante (`★`). Echtzeit-Suche über Titel, Interpret, Arrangeur, Variantenname und Tags sowie klickbare Tag-Filter.
+- **Dateiverwaltung & Downloads:** Geschützter Speicherort (`files/`), konfigurierbare Dateiendungen & Größenlimits, automatische Suffix-Vergabe (`_2`, `_3`) bei Namenskollisionen, Einzel-Downloads, Varianten-ZIP sowie Gesamt-ZIP aller Varianten mit Unterordnern. Optionaler **Teilen-Button (Web Share API)** für Mobilgeräte und Tablets.
+- **Benutzer & Rechte:** Einladungs- (7 Tage) und Passwort-Reset-Links (60 Minuten) per E-Mail, „Angemeldet bleiben“ (30 Tage Inaktivität, Multi-Device mit Token-Rotation), Echtzeit-Benutzersuche, DSGVO-Anonymisierung deaktivierter Konten sowie 4 granulare Rechte:
+  - `can_manage_files` – Dateien hochladen, umbenennen und löschen
+  - `can_add_songs` – Lieder und Varianten anlegen, bearbeiten und löschen
+  - `can_manage_users` – Benutzer verwalten, aktivieren/deaktivieren und anonymisieren
+  - `can_manage_settings` – Chorname, Branding, Theme-Farbe und Einstellungen verwalten
+- **Branding & Einstellungen (`/settings`):** Dynamischer Chorname (auch als E-Mail-Absendername), Logo (Header & Login-Seite), Favicon (mit automatischem Logo-Fallback), wählbare **Theme-Farbe** (8 Presets + freier Color-Picker für UI & E-Mails) und Web-Share-Schalter.
+- **Mehrsprachigkeit (i18n):** Sprachdateien unter `lang/` (`de`, `en` – weitere Sprachen ohne Code-Änderung ergänzbar), Fallback-Kette `Benutzer → Cookie → Browser → en` und Sprachschalter-Dropdown im Header.
+
+## Projektstruktur
+
+```text
+├── index.php            # Front-Controller & Routenregistrierung
+├── .htaccess            # Rewrite auf index.php & Schutz interner Verzeichnisse
+├── .user.ini            # PHP-Upload-Limits für PHP-FPM/CGI
+├── schema.sql           # Datenbankschema für Neuinstallationen
+├── seed_admin.php       # CLI-Skript zum Anlegen des ersten Administrators
+├── lang/                # Sprachdateien (en.php, de.php)
+├── templates/           # HTML-Views (login, reset, songs, users, settings)
+├── assets/              # Frontend-JS (app.js) & hochgeladenes Branding (branding/)
+├── files/               # Geschützte Chor-Dateien (kein direkter HTTP-Zugriff)
+└── src/
+    ├── Core/            # App, Router, Request, Response, ApiException
+    ├── Service/         # Auth, Settings, I18n, Mailer, FileStorage
+    ├── Controller/      # Auth, Pages, Songs/Variants, Files, Users, Settings, Download
+    └── View/            # Layout (Header, Branding, Theme-Config, Footer)
+```
 
 ## Voraussetzungen
 
-- PHP 8.2+ (inkl. PHP 8.5) mit Extensions: `pdo`, `pdo_mysql`, `zip`, `fileinfo`, `mbstring`
+- PHP 8.2+ (getestet bis PHP 8.5) mit den Extensions `pdo`, `pdo_mysql`, `zip`, `fileinfo`, `mbstring`
 - MySQL 8.0+ oder MariaDB 10.4+
 - Apache mit `mod_rewrite` und `.htaccess`-Unterstützung
 - Composer
 - SMTP-Zugang für Einladungs- und Passwort-Reset-E-Mails
 
-## Neuinstallation
+## Installation
 
 1. **Abhängigkeiten & Autoloader installieren:**
    ```bash
@@ -28,19 +52,29 @@ Schlanke, responsive Web-Anwendung zur Verwaltung von Noten-PDFs, Übungs-Audios
    mysql -u <db_user> -p < schema.sql
    ```
 3. **Konfiguration anlegen:**
-   `.env.example` nach `.env` kopieren und Zugangsdaten sowie `APP_URL` eintragen.
+   `.env.example` nach `.env` kopieren und Datenbank-, SMTP-Daten sowie `APP_URL` eintragen.
 4. **Schreibrechte prüfen:**
    Der Webserver benötigt Schreibrechte auf `files/` und `assets/branding/`.
 5. **Ersten Administrator anlegen:**
    ```bash
    php seed_admin.php
    ```
+   Alternativ direkt mit Einladungs-Mail:
+   ```bash
+   php seed_admin.php --email=admin@example.de --name="Chorleitung" --invite
+   ```
 
-## Update einer bestehenden Installation
+## Update auf dem Server
 
-1. Code aktualisieren (`git pull`) und Autoloader neu erzeugen (`composer dump-autoload --optimize`).
-2. `migration_01_update.sql` einmalig in der bestehenden Datenbank ausführen (migriert Lieder & Dateien nicht-destruktiv auf `song_variants`).
-3. Optional `SMTP_FROM_NAME` aus `.env` entfernen (wird nun über `choir_name` in `/settings` gesteuert).
+```bash
+git pull && composer install --no-dev --optimize-autoloader
+```
+
+## Datenschutz & Hosting-Hinweise
+
+- **Cookies:** Die Anwendung nutzt ausschließlich technisch notwendige Cookies (`CHORSID` für Session/CSRF, optional `CHORREM` bei „Angemeldet bleiben“ und `lang` für die gewählte Sprache) – kein Tracking, kein Analytics.
+- **Upload-Limits:** Bei `mod_php` greifen die Einstellungen in `.htaccess`, bei PHP-FPM/CGI die `.user.ini`. Das effektive Limit ist das Minimum aus `MAX_UPLOAD_MB` (`.env`) und den Server-Limits.
+- **Schutzprüfung:** Nach dem Deployment kurz prüfen, dass `/.env`, `/files/`, `/src/`, `/templates/` und `/lang/` mit `403 Forbidden` blockiert werden.
 
 ## Lizenz
 
