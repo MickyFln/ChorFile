@@ -1,6 +1,6 @@
 /**
  * Chor-Archiv – Frontend-Logik (Alpine.js-Komponenten).
- * Konfiguration kommt serverseitig über window.APP (siehe src/layout.php).
+ * Konfiguration via window.APP, Übersetzungen via window.I18N.
  */
 (() => {
   'use strict';
@@ -9,8 +9,22 @@
   // Helfer
   // ---------------------------------------------------------------------------
 
-  /** JSON-API-Aufruf inkl. CSRF-Header. Wirft Error mit verständlicher Meldung. */
-  async function api(action, data = null) {
+  function t(key, params = {}) {
+    let text = (window.I18N && Object.prototype.hasOwnProperty.call(window.I18N, key))
+      ? window.I18N[key]
+      : key;
+    for (const [k, v] of Object.entries(params)) {
+      text = text.replaceAll(':' + k, String(v));
+    }
+    return text;
+  }
+
+  function appPath(route) {
+    const base = (window.APP && window.APP.basePath) || '';
+    return base + (route.startsWith('/') ? route : '/' + route);
+  }
+
+  async function api(endpoint, data = null) {
     const options = {
       method: data === null ? 'GET' : 'POST',
       credentials: 'same-origin',
@@ -22,35 +36,30 @@
     }
     let response;
     try {
-      response = await fetch('api.php?action=' + encodeURIComponent(action), options);
+      response = await fetch(appPath(endpoint), options);
     } catch {
-      throw new Error('Keine Verbindung zum Server.');
+      throw new Error(t('common.network_error'));
     }
     let json = null;
-    try {
-      json = await response.json();
-    } catch {
-      /* keine JSON-Antwort */
-    }
+    try { json = await response.json(); } catch { /* keine JSON-Antwort */ }
     if (response.status === 401) {
-      window.location.reload(); // Session abgelaufen oder Benutzer deaktiviert
+      window.location.reload();
     }
     if (!response.ok || !json || !json.ok) {
-      throw new Error((json && json.error) || `Unerwarteter Fehler (${response.status}).`);
+      throw new Error((json && json.error) || t('common.unexpected_error', { status: response.status }));
     }
     return json;
   }
 
-  /** Datei-Upload per XHR (für Fortschrittsanzeige). */
-  function uploadRequest(songId, file, displayName, onProgress) {
+  function uploadRequest(variantId, file, displayName, onProgress) {
     return new Promise((resolve, reject) => {
       const form = new FormData();
-      form.append('song_id', String(songId));
+      form.append('variant_id', String(variantId));
       form.append('display_name', displayName || '');
       form.append('file', file, file.name);
 
       const xhr = new XMLHttpRequest();
-      xhr.open('POST', 'api.php?action=file_upload');
+      xhr.open('POST', appPath('/api/files/upload'));
       xhr.setRequestHeader('X-CSRF-Token', window.APP.csrf);
       xhr.setRequestHeader('Accept', 'application/json');
       xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
@@ -59,14 +68,13 @@
         try { json = JSON.parse(xhr.responseText); } catch { /* ignorieren */ }
         if (xhr.status === 401) window.location.reload();
         if (xhr.status >= 200 && xhr.status < 300 && json && json.ok) resolve(json);
-        else reject(new Error((json && json.error) || `Upload fehlgeschlagen (${xhr.status}).`));
+        else reject(new Error((json && json.error) || t('files.upload_failed', { status: xhr.status })));
       };
-      xhr.onerror = () => reject(new Error('Netzwerkfehler beim Upload.'));
+      xhr.onerror = () => reject(new Error(t('files.upload_network_error')));
       xhr.send(form);
     });
   }
 
-  /** Kleinbuchstaben ohne Akzente/Umlaut-Punkte für tolerante Suche. */
   function normalize(value) {
     return String(value || '')
       .toLowerCase()
@@ -76,30 +84,34 @@
   }
 
   function formatSize(bytes) {
-    if (bytes >= 1024 * 1024) return (bytes / 1024 / 1024).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' MB';
-    return Math.max(1, Math.round(bytes / 1024)).toLocaleString('de-DE') + ' KB';
+    const locale = (window.APP && window.APP.locale) || 'de-DE';
+    if (bytes >= 1024 * 1024) {
+      return (bytes / 1024 / 1024).toLocaleString(locale, { maximumFractionDigits: 1 }) + ' MB';
+    }
+    return Math.max(1, Math.round(bytes / 1024)).toLocaleString(locale) + ' KB';
   }
 
   const AUDIO_EXT = ['mp3', 'wav', 'm4a', 'ogg', 'mid', 'midi', 'flac', 'aac'];
 
-  /** Gemeinsame Toast-Logik. */
   const toastMixin = () => ({
+    t,
+    appPath,
     toasts: [],
     toastSeq: 0,
     toast(message, type = 'success') {
       const id = ++this.toastSeq;
       this.toasts.push({ id, message, type });
-      setTimeout(() => { this.toasts = this.toasts.filter((t) => t.id !== id); }, type === 'error' ? 6000 : 3500);
+      setTimeout(() => { this.toasts = this.toasts.filter((item) => item.id !== id); }, type === 'error' ? 6000 : 3500);
     },
   });
 
   // Ausgewählte Dateien außerhalb von Alpine halten (File-Objekte nicht in Proxies packen)
-  const selectedFiles = new Map(); // songId -> File[]
-  const fileInputs = new Map();    // songId -> HTMLInputElement
+  const selectedFiles = new Map(); // variantId -> File[]
+  const fileInputs = new Map();    // variantId -> HTMLInputElement
 
   document.addEventListener('alpine:init', () => {
     // -------------------------------------------------------------------------
-    // Liederliste
+    // Liederliste, Varianten & Web Share
     // -------------------------------------------------------------------------
     window.Alpine.data('songsApp', () => ({
       ...toastMixin(),
@@ -109,29 +121,49 @@
       query: '',
       activeTag: null,
       openIds: {},
-      uploads: {},
-      songModal: { open: false, busy: false, id: null, title: '', artist: '', arranger: '', tags: '' },
+      selectedVariants: {}, // songId -> variantId
+      uploads: {},          // variantId -> uploadState
+      sharingId: null,
+      songModal: { open: false, busy: false, id: null, title: '', artist: '', tags: '', variant_name: '', arranger: '' },
+      variantModal: { open: false, busy: false, id: null, songId: null, name: '', arranger: '', is_default: false, wasDefault: false },
       renameModal: { open: false, busy: false, id: null, name: '', original: '' },
 
       init() {
         this.loadSongs();
-        // "/" fokussiert die Suche
         document.addEventListener('keydown', (e) => {
-          if (e.key === '/' && !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
+          if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) {
             e.preventDefault();
-            this.$refs.search.focus();
+            if (this.$refs.search) this.$refs.search.focus();
           }
         });
+      },
+
+      get canUseWebShare() {
+        return Boolean(
+          window.APP && window.APP.enableWebShare
+          && typeof navigator !== 'undefined'
+          && typeof navigator.share === 'function'
+          && typeof navigator.canShare === 'function'
+        );
       },
 
       async loadSongs() {
         this.loadError = '';
         try {
-          const { songs } = await api('songs');
+          const { songs } = await api('/api/songs');
           songs.forEach((song) => {
-            song.haystack = normalize([song.title, song.artist, song.arranger, song.tags].join(' '));
-            if (!this.uploads[song.id]) {
-              this.uploads[song.id] = { busy: false, count: 0, displayName: '', progress: 0, status: '' };
+            const variantParts = song.variants.flatMap((v) => [v.name, v.arranger]);
+            song.haystack = normalize([song.title, song.artist, song.tags, ...variantParts].join(' '));
+            song.variants.forEach((v) => {
+              if (!this.uploads[v.id]) {
+                this.uploads[v.id] = { busy: false, count: 0, displayName: '', progress: 0, status: '' };
+              }
+            });
+            // Aktive Variante beibehalten oder auf Default setzen
+            const cur = this.selectedVariants[song.id];
+            if (!cur || !song.variants.some((v) => v.id === cur)) {
+              const def = song.variants.find((v) => v.is_default) || song.variants[0];
+              if (def) this.selectedVariants[song.id] = def.id;
             }
           });
           this.songs = songs;
@@ -144,16 +176,46 @@
 
       get allTags() {
         const map = new Map();
-        this.songs.forEach((s) => s.tagList.forEach((t) => { if (!map.has(t.toLowerCase())) map.set(t.toLowerCase(), t); }));
-        return [...map.values()].sort((a, b) => a.localeCompare(b, 'de'));
+        const lang = (window.APP && window.APP.lang) || 'en';
+        this.songs.forEach((s) => s.tagList.forEach((tag) => {
+          if (!map.has(tag.toLowerCase())) map.set(tag.toLowerCase(), tag);
+        }));
+        return [...map.values()].sort((a, b) => a.localeCompare(b, lang));
       },
 
       get filteredSongs() {
         const terms = normalize(this.query).split(/\s+/).filter(Boolean);
         const tag = this.activeTag ? this.activeTag.toLowerCase() : null;
         return this.songs.filter((song) =>
-          (!tag || song.tagList.some((t) => t.toLowerCase() === tag)) &&
-          terms.every((term) => song.haystack.includes(term)));
+          (!tag || song.tagList.some((item) => item.toLowerCase() === tag))
+          && terms.every((term) => song.haystack.includes(term))
+        );
+      },
+
+      countLabel(count, singularKey, pluralKey) {
+        return t(count === 1 ? singularKey : pluralKey, { count });
+      },
+
+      songSummaryArranger(song) {
+        const def = song.variants.find((v) => v.is_default) || song.variants[0];
+        return def && def.arranger ? def.arranger : '';
+      },
+
+      activeVariant(song) {
+        if (!song.variants || !song.variants.length) return null;
+        const id = this.selectedVariants[song.id];
+        return song.variants.find((v) => v.id === id) || song.variants.find((v) => v.is_default) || song.variants[0];
+      },
+
+      selectVariant(songId, variantId) {
+        this.selectedVariants[songId] = variantId;
+      },
+
+      uploadState(variantId) {
+        if (!this.uploads[variantId]) {
+          this.uploads[variantId] = { busy: false, count: 0, displayName: '', progress: 0, status: '' };
+        }
+        return this.uploads[variantId];
       },
 
       toggleTag(tag) {
@@ -172,12 +234,14 @@
       // --- Lieder ------------------------------------------------------------
       openSongModal(song = null) {
         Object.assign(this.songModal, {
-          open: true, busy: false,
+          open: true,
+          busy: false,
           id: song ? song.id : null,
           title: song ? song.title : '',
           artist: song ? song.artist || '' : '',
-          arranger: song ? song.arranger || '' : '',
           tags: song ? song.tags || '' : '',
+          variant_name: song ? '' : t('variants.default_name'),
+          arranger: '',
         });
         this.$nextTick(() => this.$refs.songTitle.focus());
       },
@@ -186,14 +250,20 @@
         const m = this.songModal;
         m.busy = true;
         try {
-          const payload = { title: m.title, artist: m.artist, arranger: m.arranger, tags: m.tags };
           if (m.id) {
-            await api('song_update', { id: m.id, ...payload });
-            this.toast('Lied gespeichert.');
+            await api(`/api/songs/${m.id}`, { title: m.title, artist: m.artist, tags: m.tags });
+            this.toast(t('songs.saved'));
           } else {
-            const res = await api('song_create', payload);
+            const res = await api('/api/songs', {
+              title: m.title,
+              artist: m.artist,
+              tags: m.tags,
+              variant_name: m.variant_name,
+              arranger: m.arranger,
+            });
             this.openIds[res.id] = true;
-            this.toast('Lied angelegt.');
+            if (res.variant_id) this.selectedVariants[res.id] = res.variant_id;
+            this.toast(t('songs.created'));
           }
           m.open = false;
           await this.loadSongs();
@@ -205,21 +275,74 @@
       },
 
       async deleteSong(song) {
-        const count = song.files.length;
-        const msg = `Lied „${song.title}“ wirklich löschen?` +
-          (count ? `\n\nDabei werden auch ${count} Datei(en) unwiderruflich gelöscht.` : '');
+        const msg = song.total_files
+          ? t('songs.delete_confirm_files', { title: song.title, count: song.total_files })
+          : t('songs.delete_confirm', { title: song.title });
         if (!window.confirm(msg)) return;
         try {
-          await api('song_delete', { id: song.id });
-          this.toast('Lied gelöscht.');
+          await api(`/api/songs/${song.id}/delete`, {});
+          this.toast(t('songs.deleted'));
           await this.loadSongs();
         } catch (err) {
           this.toast(err.message, 'error');
         }
       },
 
-      // --- Dateien -----------------------------------------------------------
-      selectFiles(songId, event) {
+      // --- Varianten ---------------------------------------------------------
+      openVariantModal(song, variant = null) {
+        Object.assign(this.variantModal, {
+          open: true,
+          busy: false,
+          id: variant ? variant.id : null,
+          songId: song.id,
+          name: variant ? variant.name : '',
+          arranger: variant ? variant.arranger || '' : '',
+          is_default: variant ? !!variant.is_default : false,
+          wasDefault: variant ? !!variant.is_default : false,
+        });
+        this.$nextTick(() => this.$refs.variantName.focus());
+      },
+
+      async saveVariant() {
+        const m = this.variantModal;
+        m.busy = true;
+        try {
+          const payload = { name: m.name, arranger: m.arranger, is_default: m.is_default };
+          if (m.id) {
+            await api(`/api/variants/${m.id}`, payload);
+            this.toast(t('variants.saved'));
+          } else {
+            const res = await api(`/api/songs/${m.songId}/variants`, payload);
+            this.selectedVariants[m.songId] = res.id;
+            this.toast(t('variants.created'));
+          }
+          m.open = false;
+          await this.loadSongs();
+        } catch (err) {
+          this.toast(err.message, 'error');
+        } finally {
+          m.busy = false;
+        }
+      },
+
+      async deleteVariant(song, variant) {
+        if (song.variants.length <= 1) return;
+        const count = variant.files.length;
+        const msg = count
+          ? t('variants.delete_confirm_files', { name: variant.name, count })
+          : t('variants.delete_confirm', { name: variant.name });
+        if (!window.confirm(msg)) return;
+        try {
+          await api(`/api/variants/${variant.id}/delete`, {});
+          this.toast(t('variants.deleted'));
+          await this.loadSongs();
+        } catch (err) {
+          this.toast(err.message, 'error');
+        }
+      },
+
+      // --- Dateien & Web Share -----------------------------------------------
+      selectFiles(variantId, event) {
         const files = [...event.target.files];
         const allowed = window.APP.allowedExtensions;
         const max = window.APP.maxUploadBytes;
@@ -227,46 +350,71 @@
         for (const file of files) {
           const ext = file.name.includes('.') ? file.name.split('.').pop().toLowerCase() : '';
           if (!allowed.includes(ext)) {
-            this.toast(`„${file.name}“: Dateityp nicht erlaubt.`, 'error');
+            this.toast(t('files.type_not_allowed', { name: file.name }), 'error');
           } else if (file.size > max) {
-            this.toast(`„${file.name}“ ist zu groß (max. ${formatSize(max)}).`, 'error');
+            this.toast(t('files.too_large_client', { name: file.name, max: formatSize(max) }), 'error');
           } else {
             valid.push(file);
           }
         }
-        selectedFiles.set(songId, valid);
-        fileInputs.set(songId, event.target);
-        this.uploads[songId].count = valid.length;
+        selectedFiles.set(variantId, valid);
+        fileInputs.set(variantId, event.target);
+        this.uploadState(variantId).count = valid.length;
         if (!valid.length) event.target.value = '';
       },
 
-      async uploadFiles(songId) {
-        const state = this.uploads[songId];
-        const files = selectedFiles.get(songId) || [];
+      async uploadFiles(variantId) {
+        const state = this.uploadState(variantId);
+        const files = selectedFiles.get(variantId) || [];
         if (!files.length) return;
         state.busy = true;
         let ok = 0;
         for (let i = 0; i < files.length; i++) {
           const file = files[i];
           state.progress = 0;
-          state.status = files.length > 1 ? `Datei ${i + 1} von ${files.length}: ${file.name}` : file.name;
+          state.status = files.length > 1
+            ? t('files.upload_progress', { current: i + 1, total: files.length, name: file.name })
+            : file.name;
           try {
             const displayName = files.length === 1 ? state.displayName.trim() : '';
-            const res = await uploadRequest(songId, file, displayName, (p) => { state.progress = Math.round(p * 100); });
+            const res = await uploadRequest(variantId, file, displayName, (p) => { state.progress = Math.round(p * 100); });
             ok++;
             if (res.original_filename !== file.name) {
-              this.toast(`„${file.name}“ wurde als „${res.original_filename}“ gespeichert.`);
+              this.toast(t('files.renamed_on_collision', { old: file.name, new: res.original_filename }));
             }
           } catch (err) {
-            this.toast(`„${file.name}“: ${err.message}`, 'error');
+            this.toast(`${file.name}: ${err.message}`, 'error');
           }
         }
-        if (ok) this.toast(ok === 1 ? 'Datei hochgeladen.' : `${ok} Dateien hochgeladen.`);
-        selectedFiles.delete(songId);
-        const input = fileInputs.get(songId);
+        if (ok) {
+          this.toast(ok === 1 ? t('files.uploaded_one') : t('files.uploaded_many', { count: ok }));
+        }
+        selectedFiles.delete(variantId);
+        const input = fileInputs.get(variantId);
         if (input) input.value = '';
         Object.assign(state, { busy: false, count: 0, displayName: '', progress: 0, status: '' });
         await this.loadSongs();
+      },
+
+      async shareFile(file) {
+        if (this.sharingId !== null) return;
+        this.sharingId = file.id;
+        try {
+          const res = await fetch(appPath(`/download/file/${file.id}`), { credentials: 'same-origin' });
+          if (!res.ok) throw new Error(t('files.share_failed'));
+          const blob = await res.blob();
+          const shareObj = new File([blob], file.original_filename, { type: blob.type || file.mime_type });
+          if (!navigator.canShare({ files: [shareObj] })) {
+            this.toast(t('files.share_unsupported'), 'error');
+            return;
+          }
+          await navigator.share({ files: [shareObj], title: file.display_name });
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+          this.toast(t('files.share_failed'), 'error');
+        } finally {
+          this.sharingId = null;
+        }
       },
 
       openRenameModal(file) {
@@ -278,9 +426,9 @@
         const m = this.renameModal;
         m.busy = true;
         try {
-          await api('file_rename', { id: m.id, display_name: m.name });
+          await api(`/api/files/${m.id}/rename`, { display_name: m.name });
           m.open = false;
-          this.toast('Datei umbenannt.');
+          this.toast(t('files.renamed'));
           await this.loadSongs();
         } catch (err) {
           this.toast(err.message, 'error');
@@ -290,10 +438,10 @@
       },
 
       async deleteFile(file) {
-        if (!window.confirm(`Datei „${file.display_name}“ wirklich löschen?`)) return;
+        if (!window.confirm(t('files.delete_confirm', { name: file.display_name }))) return;
         try {
-          await api('file_delete', { id: file.id });
-          this.toast('Datei gelöscht.');
+          await api(`/api/files/${file.id}/delete`, {});
+          this.toast(t('files.deleted'));
           await this.loadSongs();
         } catch (err) {
           this.toast(err.message, 'error');
@@ -304,7 +452,14 @@
     // -------------------------------------------------------------------------
     // Benutzerverwaltung
     // -------------------------------------------------------------------------
-    const emptyNewUser = () => ({ email: '', name: '', can_manage_files: false, can_add_songs: false, can_manage_users: false });
+    const emptyNewUser = () => ({
+      email: '',
+      name: '',
+      can_manage_files: false,
+      can_add_songs: false,
+      can_manage_users: false,
+      can_manage_settings: false,
+    });
 
     window.Alpine.data('usersApp', () => ({
       ...toastMixin(),
@@ -319,9 +474,9 @@
       init() {
         this.loadUsers();
         document.addEventListener('keydown', (e) => {
-          if (e.key === '/' && !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
+          if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) {
             e.preventDefault();
-            this.$refs.userSearch.focus();
+            if (this.$refs.userSearch) this.$refs.userSearch.focus();
           }
         });
       },
@@ -329,7 +484,7 @@
       async loadUsers() {
         this.loadError = '';
         try {
-          const { users } = await api('users');
+          const { users } = await api('/api/users');
           users.forEach((u) => {
             u.busy = false;
             u.haystack = normalize([u.name, u.email, this.statusLabel(u), u.anonymized ? '#' + u.id : ''].join(' '));
@@ -349,10 +504,10 @@
       },
 
       statusLabel(u) {
-        if (u.anonymized) return 'Anonymisiert';
-        if (!u.is_active) return 'Inaktiv';
-        if (!u.has_password) return u.invite_expires_at ? 'Einladung offen' : 'Einladung abgelaufen';
-        return 'Aktiv';
+        if (u.anonymized) return t('users.status_anonymized');
+        if (!u.is_active) return t('users.status_inactive');
+        if (!u.has_password) return u.invite_expires_at ? t('users.status_invite_open') : t('users.status_invite_expired');
+        return t('users.status_active');
       },
       statusClass(u) {
         if (u.anonymized) return 'bg-slate-200 text-slate-600';
@@ -364,11 +519,11 @@
       async createUser() {
         this.creating = true;
         try {
-          const res = await api('user_create', this.newUser);
+          const res = await api('/api/users', this.newUser);
           if (res.mail_sent) {
-            this.toast('Benutzer angelegt, Einladung versendet.');
+            this.toast(t('users.created_sent'));
           } else {
-            this.toast('Benutzer angelegt, aber die E-Mail konnte nicht versendet werden. Bitte „Einladung erneut senden“ verwenden.', 'error');
+            this.toast(t('users.created_mail_failed'), 'error');
           }
           this.newUser = emptyNewUser();
           await this.loadUsers();
@@ -382,7 +537,7 @@
       async update(u, changes, successMessage) {
         u.busy = true;
         try {
-          await api('user_update', { id: u.id, ...changes });
+          await api(`/api/users/${u.id}`, changes);
           if (successMessage) this.toast(successMessage);
           await this.loadUsers();
           return true;
@@ -396,20 +551,21 @@
 
       async togglePerm(u, perm, event) {
         const value = event.target.checked;
-        const ok = await this.update(u, { [perm]: value }, 'Rechte gespeichert.');
+        const ok = await this.update(u, { [perm]: value }, t('users.perms_saved'));
         if (!ok) event.target.checked = !value;
       },
 
       async toggleActive(u) {
-        if (u.is_active && !window.confirm(`${u.name || u.email} deaktivieren? Der Benutzer wird sofort abgemeldet.`)) return;
-        await this.update(u, { is_active: !u.is_active }, u.is_active ? 'Benutzer deaktiviert.' : 'Benutzer aktiviert.');
+        const label = u.name || u.email;
+        if (u.is_active && !window.confirm(t('users.deactivate_confirm', { name: label }))) return;
+        await this.update(u, { is_active: !u.is_active }, u.is_active ? t('users.deactivated') : t('users.activated'));
       },
 
       async sendLink(u) {
         u.busy = true;
         try {
-          const res = await api('user_send_link', { id: u.id });
-          this.toast(res.type === 'invite' ? 'Einladung erneut versendet (7 Tage gültig).' : 'Reset-Link versendet (60 Minuten gültig).');
+          const res = await api(`/api/users/${u.id}/send-link`, {});
+          this.toast(res.type === 'invite' ? t('users.invite_resent') : t('users.reset_sent'));
           await this.loadUsers();
         } catch (err) {
           this.toast(err.message, 'error');
@@ -420,11 +576,11 @@
 
       async anonymize(u) {
         const label = u.name || u.email;
-        if (!window.confirm(`${label} unwiderruflich anonymisieren?\n\nE-Mail-Adresse und Name werden gelöscht. Hochgeladene Dateien bleiben erhalten.`)) return;
+        if (!window.confirm(t('users.anonymize_confirm', { name: label }))) return;
         u.busy = true;
         try {
-          await api('user_anonymize', { id: u.id });
-          this.toast('Benutzer anonymisiert.');
+          await api(`/api/users/${u.id}/anonymize`, {});
+          this.toast(t('users.anonymized'));
           await this.loadUsers();
         } catch (err) {
           this.toast(err.message, 'error');
@@ -441,9 +597,9 @@
         const m = this.editModal;
         m.busy = true;
         try {
-          await api('user_update', { id: m.id, email: m.email, name: m.name });
+          await api(`/api/users/${m.id}`, { email: m.email, name: m.name });
           m.open = false;
-          this.toast('Benutzer gespeichert.');
+          this.toast(t('users.saved'));
           await this.loadUsers();
         } catch (err) {
           this.toast(err.message, 'error');
@@ -452,5 +608,91 @@
         }
       },
     }));
+
+    // -------------------------------------------------------------------------
+    // Admin-Einstellungen & Branding
+    // -------------------------------------------------------------------------
+    window.Alpine.data('settingsApp', () => {
+      const initData = window.SETTINGS_INIT || {};
+      return {
+        ...toastMixin(),
+        choirName: initData.choirName || '',
+        enableWebShare: !!initData.enableWebShare,
+        logoUrl: initData.logoUrl || null,
+        faviconUrl: initData.faviconUrl || null,
+        saving: false,
+        busyLogo: false,
+        busyFavicon: false,
+
+        async saveGeneral() {
+          this.saving = true;
+          try {
+            await api('/api/settings', {
+              choir_name: this.choirName,
+              enable_web_share: this.enableWebShare,
+            });
+            this.toast(t('settings.saved'));
+            setTimeout(() => window.location.reload(), 600);
+          } catch (err) {
+            this.toast(err.message, 'error');
+          } finally {
+            this.saving = false;
+          }
+        },
+
+        async uploadBranding(type, inputEl) {
+          const file = inputEl && inputEl.files && inputEl.files[0];
+          if (!file) {
+            this.toast(t('files.err_no_file'), 'error');
+            return;
+          }
+          const busyKey = type === 'logo' ? 'busyLogo' : 'busyFavicon';
+          this[busyKey] = true;
+          try {
+            const form = new FormData();
+            form.append('type', type);
+            form.append('file', file, file.name);
+            const res = await fetch(appPath('/api/settings/branding'), {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: { Accept: 'application/json', 'X-CSRF-Token': window.APP.csrf },
+              body: form,
+            });
+            let json = null;
+            try { json = await res.json(); } catch { /* ignorieren */ }
+            if (res.status === 401) window.location.reload();
+            if (!res.ok || !json || !json.ok) {
+              throw new Error((json && json.error) || t('common.unexpected_error', { status: res.status }));
+            }
+            if (type === 'logo') this.logoUrl = json.url;
+            else this.faviconUrl = json.url;
+            inputEl.value = '';
+            this.toast(t('settings.branding_uploaded'));
+            setTimeout(() => window.location.reload(), 600);
+          } catch (err) {
+            this.toast(err.message, 'error');
+          } finally {
+            this[busyKey] = false;
+          }
+        },
+
+        async deleteBranding(type) {
+          if (!window.confirm(t('settings.branding_delete_confirm'))) return;
+          const busyKey = type === 'logo' ? 'busyLogo' : 'busyFavicon';
+          this[busyKey] = true;
+          try {
+            await api('/api/settings/branding/delete', { type });
+            if (type === 'logo') this.logoUrl = null;
+            else this.faviconUrl = null;
+            this.toast(t('settings.branding_deleted'));
+            setTimeout(() => window.location.reload(), 600);
+          } catch (err) {
+            this.toast(err.message, 'error');
+          } finally {
+            this[busyKey] = false;
+          }
+        },
+      };
+    });
   });
 })();

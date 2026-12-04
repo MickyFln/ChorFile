@@ -1,0 +1,120 @@
+<?php
+declare(strict_types=1);
+
+namespace ChorFile\Service;
+
+use PDO;
+use Throwable;
+
+/**
+ * Lädt und speichert globale Einstellungen aus der Tabelle `settings` (inkl. updated_at für Cache-Busting).
+ */
+final class SettingsService
+{
+    private const DEFAULTS = [
+        'choir_name'       => 'Chor-Archiv',
+        'logo_path'        => null,
+        'favicon_path'     => null,
+        'enable_web_share' => '1',
+    ];
+
+    /** @var array<string, ?string>|null */
+    private ?array $values = null;
+
+    /** @var array<string, int> */
+    private array $timestamps = [];
+
+    public function __construct(private readonly PDO $pdo) {}
+
+    /** @return array<string, ?string> */
+    public function all(bool $reload = false): array
+    {
+        if ($this->values !== null && !$reload) {
+            return $this->values;
+        }
+        $this->values = self::DEFAULTS;
+        $this->timestamps = [];
+
+        try {
+            $rows = $this->pdo->query(
+                'SELECT setting_key, setting_value, UNIX_TIMESTAMP(updated_at) AS ts FROM settings'
+            )->fetchAll();
+            foreach ($rows as $row) {
+                $key = (string) $row['setting_key'];
+                $this->values[$key] = $row['setting_value'] === null ? null : (string) $row['setting_value'];
+                $this->timestamps[$key] = (int) ($row['ts'] ?? 0);
+            }
+        } catch (Throwable $e) {
+            // Fallback auf Defaults (z. B. bevor migration_01_update.sql ausgeführt wurde)
+            error_log('Settings konnten nicht geladen werden: ' . $e->getMessage());
+        }
+
+        return $this->values;
+    }
+
+    public function get(string $key, ?string $default = null): ?string
+    {
+        $all = $this->all();
+        $val = $all[$key] ?? null;
+        return ($val === null || $val === '') ? $default : $val;
+    }
+
+    public function choirName(): string
+    {
+        return $this->get('choir_name', 'Chor-Archiv') ?? 'Chor-Archiv';
+    }
+
+    public function webShareEnabled(): bool
+    {
+        return $this->get('enable_web_share', '1') === '1';
+    }
+
+    public function logoPath(): ?string
+    {
+        return $this->get('logo_path');
+    }
+
+    public function faviconPath(): ?string
+    {
+        return $this->get('favicon_path');
+    }
+
+    /** Liefert den relativen Pfad inkl. Cache-Busting (?v=...) oder null. */
+    public function versionedPath(string $key): ?string
+    {
+        $path = $this->get($key);
+        if ($path === null) {
+            return null;
+        }
+        $ts = $this->timestamps[$key] ?? 0;
+        return $ts > 0 ? $path . '?v=' . $ts : $path;
+    }
+
+    /** Favicon-Pfad mit automatischem Fallback auf logo_path. */
+    public function effectiveFaviconPath(): ?string
+    {
+        return $this->versionedPath('favicon_path') ?? $this->versionedPath('logo_path');
+    }
+
+    public function set(string $key, ?string $value): void
+    {
+        $this->pdo->prepare(
+            'INSERT INTO settings (setting_key, setting_value) VALUES (?, ?)
+             ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)'
+        )->execute([$key, $value]);
+        $this->values = null;
+    }
+
+    /** @param array<string, ?string> $pairs */
+    public function setMany(array $pairs): void
+    {
+        $stmt = $this->pdo->prepare(
+            'INSERT INTO settings (setting_key, setting_value) VALUES (?, ?)
+             ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)'
+        );
+        foreach ($pairs as $key => $value) {
+            $stmt->execute([$key, $value]);
+        }
+        $this->values = null;
+    }
+}

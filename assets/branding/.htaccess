@@ -1,0 +1,6 @@
+# Statische Bilder (Logo/Favicon) dürfen geladen werden, aber niemals als PHP ausgeführt
+<IfModule mod_php.c>
+    php_flag engine off
+</IfModule>
+RemoveHandler .php .phtml .php5 .php7 .php8 .phar
+Options -Indexes

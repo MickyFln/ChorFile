@@ -2,3 +2,5 @@
 /vendor/
 /files/*
 !/files/.htaccess
+/assets/branding/*
+!/assets/branding/.htaccess

@@ -1,11 +1,11 @@
 <?php
 /**
- * CLI-Skript zum Anlegen des ersten Benutzers mit allen Rechten.
+ * CLI-Skript zum Anlegen des ersten Benutzers mit allen Rechten (inkl. can_manage_settings).
  *
  * Aufruf:
- *   php seed_admin.php                                  (interaktiv)
+ *   php seed_admin.php
  *   php seed_admin.php --email=chef@chor.de --name="Anna Muster"
- *   php seed_admin.php --email=chef@chor.de --invite    (Einladungs-Mail statt Passworteingabe)
+ *   php seed_admin.php --email=chef@chor.de --invite
  */
 
 declare(strict_types=1);
@@ -15,7 +15,14 @@ if (PHP_SAPI !== 'cli') {
     exit('Nur über die Kommandozeile ausführbar.');
 }
 
-require __DIR__ . '/src/bootstrap.php';
+require __DIR__ . '/vendor/autoload.php';
+
+use ChorFile\Core\App;
+use ChorFile\Service\AuthService;
+
+$app  = new App(__DIR__);
+$pdo  = $app->db();
+$auth = $app->auth();
 
 function prompt(string $label): string
 {
@@ -34,7 +41,6 @@ function prompt_hidden(string $label): string
         echo PHP_EOL;
         return $line === false ? '' : rtrim($line, "\r\n");
     }
-    // Windows: Eingabe kann nicht ohne Weiteres verborgen werden
     return rtrim((string) prompt($label . '(Eingabe sichtbar) '), "\r\n");
 }
 
@@ -56,15 +62,14 @@ $invite = isset($opts['invite']);
 
 $passwordHash = null;
 if (!$invite) {
-    $password = prompt_hidden('Passwort (min. ' . PASSWORD_MIN_LENGTH . ' Zeichen): ');
-    $confirm = prompt_hidden('Passwort wiederholen: ');
-    if ($error = validate_new_password($password, $confirm)) {
+    $password = prompt_hidden('Passwort (min. ' . AuthService::PASSWORD_MIN_LENGTH . ' Zeichen): ');
+    $confirm  = prompt_hidden('Passwort wiederholen: ');
+    if ($error = $auth->validateNewPassword($password, $confirm)) {
         fail($error);
     }
     $passwordHash = password_hash($password, PASSWORD_DEFAULT);
 }
 
-$pdo = db();
 $stmt = $pdo->prepare('SELECT id FROM users WHERE email = ?');
 $stmt->execute([$email]);
 $existingId = $stmt->fetchColumn();
@@ -75,7 +80,7 @@ if ($existingId) {
         fail('Abgebrochen.');
     }
     $sql = 'UPDATE users SET is_active = 1, can_manage_files = 1, can_add_songs = 1, can_manage_users = 1,
-                             name = COALESCE(?, name), session_version = session_version + 1'
+                             can_manage_settings = 1, name = COALESCE(?, name), session_version = session_version + 1'
          . ($passwordHash ? ', password_hash = ?' : '') . ' WHERE id = ?';
     $params = $passwordHash ? [$name, $passwordHash, $existingId] : [$name, $existingId];
     $pdo->prepare($sql)->execute($params);
@@ -83,15 +88,15 @@ if ($existingId) {
     echo "Benutzer #$userId aktualisiert." . PHP_EOL;
 } else {
     $pdo->prepare(
-        'INSERT INTO users (email, name, password_hash, is_active, can_manage_files, can_add_songs, can_manage_users)
-         VALUES (?, ?, ?, 1, 1, 1, 1)'
+        'INSERT INTO users (email, name, password_hash, is_active, can_manage_files, can_add_songs, can_manage_users, can_manage_settings)
+         VALUES (?, ?, ?, 1, 1, 1, 1, 1)'
     )->execute([$email, $name, $passwordHash]);
     $userId = (int) $pdo->lastInsertId();
     echo "Benutzer #$userId mit allen Rechten angelegt." . PHP_EOL;
 }
 
 if ($invite) {
-    $sent = send_password_link(['id' => $userId, 'email' => $email, 'name' => $name], 'invite');
+    $sent = $auth->sendPasswordLink(['id' => $userId, 'email' => $email, 'name' => $name], 'invite', 'de');
     echo $sent ? 'Einladungs-Mail wurde versendet.' . PHP_EOL
         : 'Einladungs-Mail konnte NICHT versendet werden – SMTP-Einstellungen prüfen.' . PHP_EOL;
 }

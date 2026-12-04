@@ -1,24 +1,34 @@
 Options -Indexes
 DirectoryIndex index.php
 
-# --- Interne Verzeichnisse sperren (relativ zum App-Verzeichnis, funktioniert auch in Unterordnern) ---
-<IfModule mod_rewrite.c>
-    RewriteEngine On
-    RewriteRule ^(src|vendor|files)(/|$) - [F,L]
-</IfModule>
-<IfModule !mod_rewrite.c>
-    RedirectMatch 403 /(src|vendor|files)(/|$)
-</IfModule>
-
 # --- Dotfiles (.env, .git, .user.ini, .htaccess ...) sperren ---
 <FilesMatch "^\.">
     Require all denied
 </FilesMatch>
 
 # --- Projekt-/Konfigurationsdateien sperren ---
-<FilesMatch "^(composer\.(json|lock)|schema\.sql|seed_admin\.php|.*\.md)$">
+<FilesMatch "^(composer\.(json|lock)|.*\.sql|seed_admin\.php|.*\.md)$">
     Require all denied
 </FilesMatch>
+
+# --- Routing & Sperrung interner Verzeichnisse ---
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Interne Verzeichnisse direkt blockieren
+    RewriteRule ^(src|templates|lang|vendor|files)(/|$) - [F,L]
+
+    # Bestehende statische Dateien (z. B. assets/app.js, assets/branding/*) direkt ausliefern
+    RewriteCond %{REQUEST_FILENAME} -f
+    RewriteRule ^ - [L]
+
+    # Alles andere an den Front-Controller index.php weiterleiten
+    RewriteRule ^ index.php [QSA,L]
+</IfModule>
+
+<IfModule !mod_rewrite.c>
+    RedirectMatch 403 /(src|templates|lang|vendor|files)(/|$)
+</IfModule>
 
 # --- Sicherheits-Header ---
 <IfModule mod_headers.c>
