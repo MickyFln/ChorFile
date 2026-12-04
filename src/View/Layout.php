@@ -60,6 +60,7 @@ final class Layout
         <link rel="icon" href="<?= $this->e($this->app->path($favicon)) ?>">
     <?php endif; ?>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script>tailwind.config = { theme: { extend: { colors: { indigo: <?= json_encode($this->settings->themePalette(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?> } } } };</script>
     <style>[x-cloak]{display:none!important}</style>
     <?php if ($withI18nJs): ?>
         <script>window.I18N = <?= json_encode($this->i18n->allForJs(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>;</script>

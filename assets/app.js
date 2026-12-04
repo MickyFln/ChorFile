@@ -618,6 +618,8 @@
         ...toastMixin(),
         choirName: initData.choirName || '',
         enableWebShare: !!initData.enableWebShare,
+        themeColor: initData.themeColor || '#4f46e5',
+        defaultColor: initData.defaultColor || '#4f46e5',
         logoUrl: initData.logoUrl || null,
         faviconUrl: initData.faviconUrl || null,
         saving: false,
@@ -630,6 +632,7 @@
             await api('/api/settings', {
               choir_name: this.choirName,
               enable_web_share: this.enableWebShare,
+              theme_color: this.themeColor,
             });
             this.toast(t('settings.saved'));
             setTimeout(() => window.location.reload(), 600);

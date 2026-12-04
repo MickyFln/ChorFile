@@ -6,8 +6,11 @@
 /** @var array $user */
 /** @var string $choirName */
 /** @var bool $enableWebShare */
+/** @var string $themeColor */
 /** @var ?string $logoUrl */
 /** @var ?string $faviconUrl */
+
+use ChorFile\Service\SettingsService;
 
 $layout->head($t('settings.title'), true);
 $layout->header($user, 'settings');
@@ -16,6 +19,8 @@ $layout->appConfig($user);
 $initial = [
     'choirName'      => $choirName,
     'enableWebShare' => $enableWebShare,
+    'themeColor'     => $themeColor,
+    'defaultColor'   => SettingsService::DEFAULT_THEME_COLOR,
     'logoUrl'        => $logoUrl ? $app->path($logoUrl) : null,
     'faviconUrl'     => $faviconUrl ? $app->path($faviconUrl) : null,
 ];
@@ -34,6 +39,28 @@ echo '<script>window.SETTINGS_INIT = ' . json_encode($initial, JSON_HEX_TAG | JS
                        class="w-full rounded-lg px-3 py-2 ring-1 ring-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500">
                 <span class="mt-1 block text-xs text-slate-500"><?= $e($t('settings.choir_name_hint')) ?></span>
             </label>
+            <div>
+                <span class="mb-2 block text-sm font-medium text-slate-700"><?= $e($t('settings.theme_color')) ?></span>
+                <div class="flex flex-wrap items-center gap-2">
+                    <?php foreach (SettingsService::THEME_PRESETS as $hex => $label): ?>
+                        <button type="button" @click="themeColor = '<?= $e($hex) ?>'"
+                                title="<?= $e($label) ?> (<?= $e($hex) ?>)"
+                                aria-label="<?= $e($label) ?>"
+                                style="background-color: <?= $e($hex) ?>"
+                                :class="themeColor.toLowerCase() === '<?= $e($hex) ?>' ? 'ring-2 ring-offset-2 ring-slate-800 scale-105' : 'hover:scale-105'"
+                                class="h-8 w-8 rounded-full shadow-sm transition-transform"></button>
+                    <?php endforeach; ?>
+                    <label class="ml-1 inline-flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1 text-xs font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50">
+                        <input type="color" x-model="themeColor" aria-label="<?= $e($t('settings.theme_color_custom')) ?>"
+                               class="h-6 w-6 cursor-pointer rounded border-0 bg-transparent p-0">
+                        <span class="font-mono uppercase" x-text="themeColor"></span>
+                    </label>
+                    <button type="button" x-show="themeColor.toLowerCase() !== defaultColor"
+                            @click="themeColor = defaultColor"
+                            class="text-xs text-slate-500 underline hover:text-slate-800"><?= $e($t('settings.theme_color_reset')) ?></button>
+                </div>
+                <span class="mt-1.5 block text-xs text-slate-500"><?= $e($t('settings.theme_color_hint')) ?></span>
+            </div>
             <label class="flex items-start gap-3">
                 <input type="checkbox" x-model="enableWebShare" class="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600">
                 <span>

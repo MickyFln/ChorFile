@@ -89,10 +89,11 @@ final class MailerService
         $fallbackHint = $t('mail.fallback_link');
         $text = "$greeting\n\n$intro\n\n$action:\n$url\n\n$validity\n$outro\n";
 
+        $buttonColor = $this->settings->themeColor();
         $html = '<!doctype html><html lang="' . $e($langCode) . '"><body style="font-family:Arial,sans-serif;color:#1f2937;line-height:1.5">'
             . '<p>' . $e($greeting) . '</p>'
             . '<p>' . $e($intro) . '</p>'
-            . '<p><a href="' . $e($url) . '" style="display:inline-block;background:#4f46e5;color:#fff;'
+            . '<p><a href="' . $e($url) . '" style="display:inline-block;background:' . $e($buttonColor) . ';color:#fff;'
             . 'padding:10px 18px;border-radius:6px;text-decoration:none">' . $e($action) . '</a></p>'
             . '<p style="font-size:13px;color:#6b7280">' . $e($fallbackHint) . '<br>' . $e($url) . '</p>'
             . '<p>' . $e($validity) . '<br>' . $e($outro) . '</p>'

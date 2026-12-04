@@ -11,11 +11,26 @@ use Throwable;
  */
 final class SettingsService
 {
+    public const DEFAULT_THEME_COLOR = '#4f46e5';
+
+    /** @var array<string, string> Hex (600) => Label */
+    public const THEME_PRESETS = [
+        '#4f46e5' => 'Indigo',
+        '#2563eb' => 'Blau',
+        '#0d9488' => 'Petrol',
+        '#059669' => 'Smaragd',
+        '#be123c' => 'Weinrot',
+        '#dc2626' => 'Rot',
+        '#7c3aed' => 'Violett',
+        '#475569' => 'Schiefer',
+    ];
+
     private const DEFAULTS = [
         'choir_name'       => 'Chor-Archiv',
         'logo_path'        => null,
         'favicon_path'     => null,
         'enable_web_share' => '1',
+        'theme_color'      => self::DEFAULT_THEME_COLOR,
     ];
 
     /** @var array<string, ?string>|null */
@@ -67,6 +82,45 @@ final class SettingsService
     public function webShareEnabled(): bool
     {
         return $this->get('enable_web_share', '1') === '1';
+    }
+
+    public function themeColor(): string
+    {
+        $val = strtolower((string) $this->get('theme_color', self::DEFAULT_THEME_COLOR));
+        return preg_match('/^#[0-9a-f]{6}$/', $val) ? $val : self::DEFAULT_THEME_COLOR;
+    }
+
+    /**
+     * Erzeugt eine vollständige 50..950 Tailwind-Farbpalette aus der gewählten Hauptfarbe (Stufe 600).
+     * @return array<string, string>
+     */
+    public function themePalette(): array
+    {
+        $hex = $this->themeColor();
+        $r = hexdec(substr($hex, 1, 2));
+        $g = hexdec(substr($hex, 3, 2));
+        $b = hexdec(substr($hex, 5, 2));
+
+        $mix = static function (int $r, int $g, int $b, int $tr, int $tg, int $tb, float $ratio): string {
+            $nr = (int) round($r + ($tr - $r) * $ratio);
+            $ng = (int) round($g + ($tg - $g) * $ratio);
+            $nb = (int) round($b + ($tb - $b) * $ratio);
+            return sprintf('#%02x%02x%02x', max(0, min(255, $nr)), max(0, min(255, $ng)), max(0, min(255, $nb)));
+        };
+
+        return [
+            '50'  => $mix($r, $g, $b, 255, 255, 255, 0.93),
+            '100' => $mix($r, $g, $b, 255, 255, 255, 0.85),
+            '200' => $mix($r, $g, $b, 255, 255, 255, 0.70),
+            '300' => $mix($r, $g, $b, 255, 255, 255, 0.50),
+            '400' => $mix($r, $g, $b, 255, 255, 255, 0.28),
+            '500' => $mix($r, $g, $b, 255, 255, 255, 0.12),
+            '600' => $hex,
+            '700' => $mix($r, $g, $b, 0, 0, 0, 0.16),
+            '800' => $mix($r, $g, $b, 0, 0, 0, 0.30),
+            '900' => $mix($r, $g, $b, 0, 0, 0, 0.44),
+            '950' => $mix($r, $g, $b, 0, 0, 0, 0.62),
+        ];
     }
 
     public function logoPath(): ?string

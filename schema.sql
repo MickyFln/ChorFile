@@ -32,7 +32,8 @@ INSERT INTO settings (setting_key, setting_value) VALUES
 ('choir_name', 'Chor-Archiv'),
 ('logo_path', NULL),
 ('favicon_path', NULL),
-('enable_web_share', '1')
+('enable_web_share', '1'),
+('theme_color', '#4f46e5')
 ON DUPLICATE KEY UPDATE setting_key = setting_key;
 
 CREATE TABLE password_resets (

@@ -45,6 +45,7 @@ final class PageController
             'user'            => $user,
             'choirName'       => $this->app->settings()->choirName(),
             'enableWebShare'  => $this->app->settings()->webShareEnabled(),
+            'themeColor'      => $this->app->settings()->themeColor(),
             'logoUrl'         => $this->app->settings()->versionedPath('logo_path'),
             'faviconUrl'      => $this->app->settings()->versionedPath('favicon_path'),
         ]);

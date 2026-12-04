@@ -18,12 +18,19 @@ final class SettingsApiController
         $this->app->auth()->requirePermission($user, 'can_manage_settings');
         $i18n = $this->app->i18n();
 
-        $choirName = $request->inputStr('choir_name', $i18n->t('settings.choir_name'), 150, true, $i18n);
-        $webShare  = $request->inputBool('enable_web_share') ? '1' : '0';
+        $choirName  = $request->inputStr('choir_name', $i18n->t('settings.choir_name'), 150, true, $i18n);
+        $webShare   = $request->inputBool('enable_web_share') ? '1' : '0';
+        $themeColor = strtolower((string) ($request->inputStr('theme_color', $i18n->t('settings.theme_color'), 7, false, $i18n)
+            ?? $this->app->settings()->themeColor()));
+
+        if (!preg_match('/^#[0-9a-f]{6}$/', $themeColor)) {
+            throw new ApiException($i18n->t('settings.theme_color_invalid'));
+        }
 
         $this->app->settings()->setMany([
             'choir_name'       => $choirName,
             'enable_web_share' => $webShare,
+            'theme_color'      => $themeColor,
         ]);
 
         Response::json(['ok' => true]);
