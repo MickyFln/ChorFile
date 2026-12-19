@@ -91,21 +91,42 @@ final class SettingsService
     }
 
     /**
-     * Erzeugt eine vollständige 50..950 Tailwind-Farbpalette aus der gewählten Hauptfarbe (Stufe 600).
+     * Erzeugt eine vollständige 50..950 Tailwind-Farbpalette als Hex-Werte aus der gewählten Hauptfarbe (Stufe 600).
      * @return array<string, string>
      */
     public function themePalette(): array
     {
-        $hex = $this->themeColor();
-        $r = hexdec(substr($hex, 1, 2));
-        $g = hexdec(substr($hex, 3, 2));
-        $b = hexdec(substr($hex, 5, 2));
+        return array_map(
+            static fn(array $rgb): string => sprintf('#%02x%02x%02x', $rgb[0], $rgb[1], $rgb[2]),
+            $this->themePaletteChannels()
+        );
+    }
 
-        $mix = static function (int $r, int $g, int $b, int $tr, int $tg, int $tb, float $ratio): string {
+    /**
+     * Erzeugt die 50..950 Theme-Farbpalette als RGB-Tripel ("r g b") für CSS-Variablen mit Alpha-Support.
+     * @return array<string, string>
+     */
+    public function themePaletteRgb(): array
+    {
+        return array_map(
+            static fn(array $rgb): string => sprintf('%d %d %d', $rgb[0], $rgb[1], $rgb[2]),
+            $this->themePaletteChannels()
+        );
+    }
+
+    /** @return array<string, array{0:int,1:int,2:int}> */
+    private function themePaletteChannels(): array
+    {
+        $hex = $this->themeColor();
+        $r = (int) hexdec(substr($hex, 1, 2));
+        $g = (int) hexdec(substr($hex, 3, 2));
+        $b = (int) hexdec(substr($hex, 5, 2));
+
+        $mix = static function (int $r, int $g, int $b, int $tr, int $tg, int $tb, float $ratio): array {
             $nr = (int) round($r + ($tr - $r) * $ratio);
             $ng = (int) round($g + ($tg - $g) * $ratio);
             $nb = (int) round($b + ($tb - $b) * $ratio);
-            return sprintf('#%02x%02x%02x', max(0, min(255, $nr)), max(0, min(255, $ng)), max(0, min(255, $nb)));
+            return [max(0, min(255, $nr)), max(0, min(255, $ng)), max(0, min(255, $nb))];
         };
 
         return [
@@ -115,7 +136,7 @@ final class SettingsService
             '300' => $mix($r, $g, $b, 255, 255, 255, 0.50),
             '400' => $mix($r, $g, $b, 255, 255, 255, 0.28),
             '500' => $mix($r, $g, $b, 255, 255, 255, 0.12),
-            '600' => $hex,
+            '600' => [$r, $g, $b],
             '700' => $mix($r, $g, $b, 0, 0, 0, 0.16),
             '800' => $mix($r, $g, $b, 0, 0, 0, 0.30),
             '900' => $mix($r, $g, $b, 0, 0, 0, 0.44),

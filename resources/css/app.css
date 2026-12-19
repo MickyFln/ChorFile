@@ -1,0 +1,21 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --theme-50: 243 242 253;
+  --theme-100: 229 227 251;
+  --theme-200: 202 200 247;
+  --theme-300: 167 163 242;
+  --theme-400: 128 122 236;
+  --theme-500: 100 92 232;
+  --theme-600: 79 70 229;
+  --theme-700: 66 59 192;
+  --theme-800: 55 49 160;
+  --theme-900: 44 39 128;
+  --theme-950: 30 27 87;
+}
+
+[x-cloak] {
+  display: none !important;
+}

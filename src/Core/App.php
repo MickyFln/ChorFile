@@ -19,6 +19,8 @@ use Throwable;
  */
 final class App
 {
+    public const CSP_HEADER = "default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
+
     public readonly string $rootDir;
     public readonly string $filesDir;
     public readonly string $brandingDir;
@@ -94,6 +96,7 @@ final class App
         header('X-Content-Type-Options: nosniff');
         header('X-Frame-Options: DENY');
         header('Referrer-Policy: same-origin');
+        header('Content-Security-Policy: ' . self::CSP_HEADER);
 
         set_exception_handler(function (Throwable $e): void {
             error_log((string) $e);

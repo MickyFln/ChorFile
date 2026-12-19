@@ -24,7 +24,7 @@ $initial = [
     'logoUrl'        => $logoUrl ? $app->path($logoUrl) : null,
     'faviconUrl'     => $faviconUrl ? $app->path($faviconUrl) : null,
 ];
-echo '<script>window.SETTINGS_INIT = ' . json_encode($initial, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) . ';</script>' . "\n";
+echo '<script type="application/json" id="chorfile-settings">' . json_encode($initial, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) . '</script>' . "\n";
 ?>
 <main x-data="settingsApp" x-cloak class="mx-auto w-full max-w-3xl px-4 pb-16 pt-6">
     <h1 class="text-2xl font-bold tracking-tight"><?= $e($t('settings.title')) ?></h1>

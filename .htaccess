@@ -7,7 +7,7 @@ DirectoryIndex index.php
 </FilesMatch>
 
 # --- Projekt-/Konfigurationsdateien sperren ---
-<FilesMatch "^(composer\.(json|lock)|.*\.sql|seed_admin\.php|.*\.md)$">
+<FilesMatch "^(composer\.(json|lock)|package(-lock)?\.json|tailwind\.config\.js|.*\.sql|seed_admin\.php|.*\.md)$">
     Require all denied
 </FilesMatch>
 
@@ -16,9 +16,9 @@ DirectoryIndex index.php
     RewriteEngine On
 
     # Interne Verzeichnisse direkt blockieren
-    RewriteRule ^(src|templates|lang|vendor|files)(/|$) - [F,L]
+    RewriteRule ^(src|templates|lang|vendor|files|resources|node_modules)(/|$) - [F,L]
 
-    # Bestehende statische Dateien (z. B. assets/app.js, assets/branding/*) direkt ausliefern
+    # Bestehende statische Dateien (z. B. assets/app.css, assets/app.js, assets/branding/*) direkt ausliefern
     RewriteCond %{REQUEST_FILENAME} -f
     RewriteRule ^ - [L]
 
@@ -27,7 +27,7 @@ DirectoryIndex index.php
 </IfModule>
 
 <IfModule !mod_rewrite.c>
-    RedirectMatch 403 /(src|templates|lang|vendor|files)(/|$)
+    RedirectMatch 403 /(src|templates|lang|vendor|files|resources|node_modules)(/|$)
 </IfModule>
 
 # --- Sicherheits-Header ---
@@ -35,6 +35,7 @@ DirectoryIndex index.php
     Header always set X-Content-Type-Options "nosniff"
     Header always set X-Frame-Options "DENY"
     Header always set Referrer-Policy "same-origin"
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
 </IfModule>
 
 # --- PHP-Limits (nur bei mod_php; bei PHP-FPM/CGI greift stattdessen .user.ini) ---

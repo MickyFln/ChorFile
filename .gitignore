@@ -1,5 +1,6 @@
 .env
 /vendor/
+/node_modules/
 /files/*
 !/files/.htaccess
 /assets/branding/*

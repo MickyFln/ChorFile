@@ -1,6 +1,6 @@
 # Chor-Archiv
 
-Schlanke, responsive Web-Anwendung zur Verwaltung von Noten-PDFs, Übungs-Audios und weiteren Chor-Dateien – umgesetzt mit modernem PHP 8.2+ (inkl. PHP 8.5), MySQL/MariaDB, Tailwind CSS und Alpine.js, komplett ohne Node.js-Build-Step.
+Schlanke, responsive Web-Anwendung zur Verwaltung von Noten-PDFs, Übungs-Audios und weiteren Chor-Dateien – umgesetzt mit modernem PHP 8.2+ (inkl. PHP 8.5), MySQL/MariaDB, lokal gebautem Tailwind CSS (Theming via CSS-Variablen) und lokal ausgeliefertem Alpine.js – ohne externe CDNs und mit strikter Content-Security-Policy.
 
 ## Features
 
@@ -24,7 +24,8 @@ Schlanke, responsive Web-Anwendung zur Verwaltung von Noten-PDFs, Übungs-Audios
 ├── seed_admin.php       # CLI-Skript zum Anlegen des ersten Administrators
 ├── lang/                # Sprachdateien (en.php, de.php)
 ├── templates/           # HTML-Views (login, reset, songs, users, settings)
-├── assets/              # Frontend-JS (app.js) & hochgeladenes Branding (branding/)
+├── resources/css/       # Tailwind-CSS-Quelldatei (app.css)
+├── assets/              # Gebautes CSS (app.css), Frontend-JS (app.js, lang-switch.js), lokales Alpine.js (vendor/) & Branding (branding/)
 ├── files/               # Geschützte Chor-Dateien (kein direkter HTTP-Zugriff)
 └── src/
     ├── Core/            # App, Router, Request, Response, ApiException
@@ -68,6 +69,14 @@ Schlanke, responsive Web-Anwendung zur Verwaltung von Noten-PDFs, Übungs-Audios
 
 ```bash
 git pull && composer install --no-dev --optimize-autoloader
+```
+
+## Frontend-Assets neu bauen (nur bei Entwicklung)
+
+Die gebauten Assets (`assets/app.css` und `assets/vendor/alpine.min.js`) liegen fertig im Repository, sodass auf dem Webserver **kein Node.js** benötigt wird. Nach Änderungen an Tailwind-Klassen oder bei einem Alpine-Update lokal neu bauen:
+
+```bash
+npm install && npm run build
 ```
 
 ## Datenschutz & Hosting-Hinweise

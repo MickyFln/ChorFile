@@ -1,9 +1,23 @@
 /**
  * Chor-Archiv – Frontend-Logik (Alpine.js-Komponenten).
- * Konfiguration via window.APP, Übersetzungen via window.I18N.
+ * Konfiguration via JSON-Datenblöcke (#chorfile-app, #chorfile-i18n, #chorfile-settings).
  */
 (() => {
   'use strict';
+
+  function readJsonScript(id, fallback = {}) {
+    const el = document.getElementById(id);
+    if (!el) return fallback;
+    try {
+      return JSON.parse(el.textContent || '');
+    } catch {
+      return fallback;
+    }
+  }
+
+  window.APP = readJsonScript('chorfile-app', window.APP || {});
+  window.I18N = readJsonScript('chorfile-i18n', window.I18N || {});
+  window.SETTINGS_INIT = readJsonScript('chorfile-settings', window.SETTINGS_INIT || {});
 
   // ---------------------------------------------------------------------------
   // Helfer

@@ -42,11 +42,23 @@ final class Layout
         require $file;
     }
 
+    private function assetUrl(string $relativePath): string
+    {
+        $fsPath = $this->app->rootDir . str_replace('/', DIRECTORY_SEPARATOR, $relativePath);
+        $version = is_file($fsPath) ? (string) @filemtime($fsPath) : '';
+        $url = $this->app->path($relativePath);
+        return $version !== '' ? $url . '?v=' . $version : $url;
+    }
+
     public function head(string $title, bool $withI18nJs = false): void
     {
         $lang = $this->i18n->currentLang();
         $choir = $this->settings->choirName();
         $favicon = $this->settings->effectiveFaviconPath();
+        $themeVars = [];
+        foreach ($this->settings->themePaletteRgb() as $shade => $rgb) {
+            $themeVars[] = '--theme-' . $shade . ':' . $rgb;
+        }
         ?>
 <!doctype html>
 <html lang="<?= $this->e($lang) ?>" class="h-full bg-slate-100">
@@ -59,11 +71,10 @@ final class Layout
     <?php if ($favicon !== null): ?>
         <link rel="icon" href="<?= $this->e($this->app->path($favicon)) ?>">
     <?php endif; ?>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>tailwind.config = { theme: { extend: { colors: { indigo: <?= json_encode($this->settings->themePalette(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?> } } } };</script>
-    <style>[x-cloak]{display:none!important}</style>
+    <link rel="stylesheet" href="<?= $this->e($this->assetUrl('/assets/app.css')) ?>">
+    <style>:root{<?= implode(';', $themeVars) ?>}</style>
     <?php if ($withI18nJs): ?>
-        <script>window.I18N = <?= json_encode($this->i18n->allForJs(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>;</script>
+        <script type="application/json" id="chorfile-i18n"><?= json_encode($this->i18n->allForJs(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?></script>
     <?php endif; ?>
 </head>
 <body class="flex min-h-full flex-col text-slate-800 antialiased">
@@ -149,7 +160,7 @@ final class Layout
             'allowedExtensions' => $this->app->allowedExtensions(),
             'maxUploadBytes'    => $this->app->maxUploadBytes(),
         ];
-        echo '<script>window.APP = ' . json_encode($config, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';</script>' . "\n";
+        echo '<script type="application/json" id="chorfile-app">' . json_encode($config, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . '</script>' . "\n";
     }
 
     public function footer(bool $withApp = false): void
@@ -160,30 +171,11 @@ final class Layout
         &copy; 2026 by Flurin Noller
     </div>
 </footer>
-<script>
-document.addEventListener('change', async function (e) {
-    var sel = e.target.closest('[data-lang-switch]');
-    if (!sel) return;
-    sel.disabled = true;
-    try {
-        var res = await fetch(sel.dataset.endpoint, {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-Token': sel.dataset.csrf },
-            body: JSON.stringify({ language: sel.value })
-        });
-        if (res.ok) window.location.reload();
-        else sel.disabled = false;
-    } catch (_) {
-        sel.disabled = false;
-    }
-});
-</script>
+<script defer src="<?= $this->e($this->assetUrl('/assets/lang-switch.js')) ?>"></script>
 <?php
         if ($withApp) {
-            $version = (string) @filemtime($this->app->rootDir . '/assets/app.js');
-            echo '<script defer src="' . $this->e($this->app->path('/assets/app.js')) . '?v=' . $this->e($version) . '"></script>' . "\n";
-            echo '<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>' . "\n";
+            echo '<script defer src="' . $this->e($this->assetUrl('/assets/app.js')) . '"></script>' . "\n";
+            echo '<script defer src="' . $this->e($this->assetUrl('/assets/vendor/alpine.min.js')) . '"></script>' . "\n";
         }
         echo "</body>\n</html>\n";
     }
