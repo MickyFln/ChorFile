@@ -30,6 +30,7 @@ final class AuthService
     ];
 
     public const LOGIN_MAX_PER_ACCOUNT = 5;
+    public const LOGIN_MAX_PER_EMAIL   = 20;
     public const LOGIN_MAX_PER_IP      = 30;
     public const RESET_MAX_PER_IP      = 5;
     public const RATE_WINDOW_MINUTES   = 15;
@@ -146,9 +147,11 @@ final class AuthService
         $ip = $this->app->request()->ip();
         $ipKey = hash('sha256', $ip);
         $accountKey = hash('sha256', $ip . '|' . $email);
+        $emailKey = hash('sha256', $email);
 
         if (
             $this->tooManyAttempts('login', $accountKey, self::LOGIN_MAX_PER_ACCOUNT)
+            || $this->tooManyAttempts('login_email', $emailKey, self::LOGIN_MAX_PER_EMAIL)
             || $this->tooManyAttempts('login_ip', $ipKey, self::LOGIN_MAX_PER_IP)
         ) {
             return $this->i18n->t('auth.too_many_attempts', ['minutes' => self::RATE_WINDOW_MINUTES]);
@@ -171,6 +174,7 @@ final class AuthService
 
         if (!$valid) {
             $this->recordAttempt('login', $accountKey);
+            $this->recordAttempt('login_email', $emailKey);
             $this->recordAttempt('login_ip', $ipKey);
             return $this->i18n->t('auth.invalid_credentials');
         }
@@ -179,6 +183,7 @@ final class AuthService
         }
 
         $this->clearAttempts('login', $accountKey);
+        $this->clearAttempts('login_email', $emailKey);
 
         if (password_needs_rehash($user['password_hash'], PASSWORD_DEFAULT)) {
             $this->pdo->prepare('UPDATE users SET password_hash = ? WHERE id = ?')

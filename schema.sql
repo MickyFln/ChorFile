@@ -52,8 +52,8 @@ CREATE TABLE password_resets (
 
 CREATE TABLE login_attempts (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    action VARCHAR(20) NOT NULL,          -- 'login', 'login_ip' oder 'reset'
-    key_hash CHAR(64) NOT NULL,           -- SHA-256 von IP bzw. IP+E-Mail
+    action VARCHAR(20) NOT NULL,          -- 'login', 'login_email', 'login_ip' oder 'reset'
+    key_hash CHAR(64) NOT NULL,           -- SHA-256 von IP, E-Mail bzw. IP+E-Mail
     attempted_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_attempt_lookup (action, key_hash, attempted_at),
     INDEX idx_attempted_at (attempted_at)
