@@ -161,9 +161,13 @@ final class AuthService
         $stmt->execute([$email]);
         $user = $stmt->fetch();
 
-        $hash = ($user && $user['password_hash']) ? $user['password_hash']
-            : '$2y$12$nPxYl/KJQ0Vis92ZFXLph..bVDu2BCumR1Fz5q6AJYY353umlwn4e';
-        $valid = password_verify($password, $hash) && $user && $user['password_hash'];
+        if ($user && $user['password_hash']) {
+            $valid = password_verify($password, $user['password_hash']);
+        } else {
+            // Gleicher Rechenaufwand wie password_verify() mit aktuellem PASSWORD_DEFAULT (verhindert Timing-Leak)
+            password_hash($password, PASSWORD_DEFAULT);
+            $valid = false;
+        }
 
         if (!$valid) {
             $this->recordAttempt('login', $accountKey);
